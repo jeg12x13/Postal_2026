@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#eef2f7">
+<link rel="icon" href="data:,">
+<title>Un viaje para ti</title>
+<meta name="description" content="Tengo algo que enseñarte.">
+<meta property="og:title" content="Un viaje para ti">
+<meta property="og:description" content="Tengo algo que enseñarte.">
+<meta property="og:type" content="website">
+
+<!-- Leaflet (mapa) con versión fija -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<!-- Tipografías: Fraunces (títulos y frases) y Caveat (pies de las polaroids) -->
+<link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap">
+
+<style>
+/* =========================================================
+   PALETA (una sola, fija): invierno acogedor
+   ========================================================= */
+:root{
+  --cielo:#e8eef6;      /* cielo de invierno (arriba) */
+  --nieve:#f7f3ea;      /* nieve cálida (fondo general) */
+  --escarcha:#fffdf8;   /* blanco de la nieve recién caída */
+  --montana:#8fb0d6;    /* azul de las montañas */
+  --montana2:#b9cbe4;   /* montañas lejanas */
+  --pino:#1f4d3d;       /* verde de los pinos */
+  --rojo:#c4452f;       /* ruta, punto, botones y anillo */
+  --granate:#6e1f2b;    /* nombre del destino y detalles */
+  --madera:#b5532f;     /* casita de madera */
+  --luz:#f6c35b;        /* ventanas encendidas */
+  --tinta:#1e2a44;      /* texto principal */
+  --suave:#66738a;      /* texto secundario y contador */
+  --papel:#fbf7ef;      /* marco de las polaroids */
+  --sombra:rgba(40,48,72,.22);
+
+  /* Zonas seguras del iPhone (notch y barra inferior) */
+  --sup:env(safe-area-inset-top,0px);
+  --inf:env(safe-area-inset-bottom,0px);
+
+  /* Tamaño de las polaroids: cabe en cualquier móvil en vertical */
+  --pw:max(150px, min(300px, 68vw, calc(100vh - 440px)));
+  color-scheme:light;
+}
+@supports (height:100svh){ :root{ --pw:max(150px, min(300px, 68vw, calc(100svh - 440px))); } }
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  position:fixed;inset:0;overflow:hidden;
+  background:linear-gradient(180deg,var(--cielo) 0%,var(--nieve) 70%);color:var(--tinta);
+  font-family:Fraunces,Georgia,"Times New Roman",serif;
+  -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;
+}
+
+/* =========================================================
+   CRISTAL ESCARCHADO (paneles translúcidos como hielo)
+   ========================================================= */
+.cristal{
+  position:relative;
+  background:linear-gradient(155deg,rgba(255,255,255,.82),rgba(255,253,248,.55) 50%,rgba(255,255,255,.7));
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  backdrop-filter:blur(18px) saturate(140%);
+  border:1px solid rgba(255,255,255,.95);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(143,176,214,.25),
+    0 14px 36px var(--sombra);
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .cristal{background:rgba(255,253,248,.95)}
+}
+
+/* Botones: rojo de lazo navideño, grandes para el pulgar */
+.btn{
+  font:inherit;font-size:19px;font-weight:600;min-height:54px;min-width:190px;padding:14px 34px;
+  border-radius:999px;border:0;color:var(--escarcha);cursor:pointer;
+  background:linear-gradient(180deg,#d65a43,var(--rojo) 60%,#a93826);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -3px 6px rgba(90,20,10,.25),0 10px 22px rgba(196,69,47,.3);
+  transition:transform .2s,opacity .8s;touch-action:manipulation;
+}
+.btn:active{transform:scale(.96)}
+.btn:focus-visible,#reiniciar:focus-visible{outline:3px solid var(--pino);outline-offset:3px}
+
+/* =========================================================
+   PAISAJE NEVADO, NIEVE Y MAPA
+   ========================================================= */
+#mapa{position:absolute;inset:0;z-index:0;background:var(--nieve);opacity:0;transition:opacity 1.4s,filter 1.4s}
+#mapa.on{opacity:1}
+#mapa.tenue{opacity:.4;filter:blur(1.5px)}
+#mapa.fundido{opacity:0;transition:opacity .6s}
+/* Tiles con aspecto de mapa antiguo nevado */
+#mapa .leaflet-tile-pane{filter:grayscale(.75) sepia(.25) contrast(.9) brightness(1.06)}
+#mapa .leaflet-control-attribution{
+  background:rgba(255,253,248,.75);color:var(--suave);font:11px/1.4 -apple-system,system-ui,sans-serif;
+  border-radius:10px 0 0 0;padding:2px 8px;margin-bottom:var(--inf);
+}
+#mapa .leaflet-control-attribution a{color:var(--tinta)}
+
+/* Paisaje ilustrado abajo (montañas, pinos y una casita con la luz encendida) */
+#paisaje{position:absolute;left:0;right:0;bottom:0;width:100%;height:min(38vh,340px);z-index:1;pointer-events:none;transition:opacity 1.6s,transform 1.6s}
+body.viaje #paisaje{opacity:0;transform:translateY(30px)}
+body.final #paisaje{opacity:.9;transform:none}
+.humo{fill:#fff;opacity:0;animation:humo 4.5s ease-out infinite}
+.humo:nth-child(2){animation-delay:1.5s}.humo:nth-child(3){animation-delay:3s}
+@keyframes humo{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:.85}100%{opacity:0;transform:translate(8px,-34px) scale(1.6)}}
+.ventana{fill:var(--luz);filter:drop-shadow(0 0 3px var(--luz))}
+
+/* Copos de nieve (detrás de las tarjetas, para no tapar el texto) */
+#copos{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+
+/* =========================================================
+   CAPAS: INICIO Y FRASES
+   ========================================================= */
+.capa{
+  position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;
+  padding:calc(var(--sup) + 24px) 20px calc(var(--inf) + 24px + 12vh);transition:opacity .9s;
+}
+.off{opacity:0;pointer-events:none}
+.tarjeta{width:min(500px,100%);padding:40px 26px 30px;border-radius:34px;text-align:center}
+.adorno{display:block;margin:0 auto 14px;width:30px;height:30px}
+h1{text-wrap:balance;font-size:clamp(30px,8.5vw,40px);font-weight:600;line-height:1.1;margin:0 0 10px;color:var(--pino)}
+.sub{color:var(--suave);font-size:17px;margin:0 0 28px}
+#frase{font-size:clamp(23px,6.4vw,30px);line-height:1.4;text-wrap:balance;min-height:4.2em;display:flex;align-items:center;justify-content:center;
+  opacity:0;transform:translateY(12px);transition:opacity 1s,transform 1s}
+#frase.on{opacity:1;transform:none}
+#siguiente{margin-top:26px;opacity:0;pointer-events:none}
+#siguiente.on{opacity:1;pointer-events:auto}
+#contador{color:var(--suave);font-size:15px;margin-top:16px;opacity:0;transition:opacity .8s;font-variant-numeric:tabular-nums}
+#contador.on{opacity:1}
+
+/* Botón Reiniciar, siempre arriba a la derecha */
+#reiniciar{
+  position:absolute;z-index:9;top:calc(var(--sup) + 12px);right:14px;
+  font:inherit;font-size:15px;color:var(--tinta);min-height:44px;padding:10px 18px;border-radius:999px;cursor:pointer;
+  transition:opacity .6s;touch-action:manipulation;
+}
+
+/* Rótulo suave del plano general */
+#rotulo{position:absolute;left:0;right:0;z-index:2;top:calc(var(--sup) + 16%);text-align:center;pointer-events:none;
+  font-size:clamp(34px,10vw,56px);font-weight:600;color:var(--pino);opacity:0;transition:opacity 1.2s;text-shadow:0 2px 20px var(--escarcha)}
+#rotulo.on{opacity:.5}
+
+/* Etiqueta de fechas durante el viaje (abajo, centrada) */
+#chip{position:absolute;z-index:4;left:50%;bottom:calc(var(--inf) + 40px);transform:translate(-50%,10px);
+  min-height:60px;display:flex;align-items:center;padding:0 30px;border-radius:999px;white-space:nowrap;
+  font-size:clamp(22px,6.4vw,26px);font-weight:600;color:var(--rojo);font-variant-numeric:tabular-nums;
+  opacity:0;transition:opacity .7s,transform .7s;pointer-events:none}
+#chip.on{opacity:1;transform:translate(-50%,0)}
+
+/* =========================================================
+   MARCADORES Y RUTA
+   ========================================================= */
+.pin{opacity:0;transition:opacity .8s}
+.pin.on{opacity:1}
+.pin i{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:var(--rojo);
+  border:3px solid var(--escarcha);box-shadow:0 2px 8px rgba(110,31,43,.4)}
+.pin span{position:absolute;top:-18px;white-space:nowrap;font:600 16px/1 Fraunces,Georgia,serif;color:var(--tinta);
+  padding:9px 14px;border-radius:999px}
+.pin.der span{left:18px}
+.pin.izq span{right:18px}
+.punto i{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:var(--rojo);
+  border:3px solid var(--escarcha);box-shadow:0 0 0 5px rgba(196,69,47,.18),0 3px 10px rgba(110,31,43,.45)}
+.punto{opacity:0}
+.punto.on{opacity:1}
+.anillo i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid var(--rojo);opacity:0}
+.anillo.on i{animation:pulso 2s ease-out infinite}
+.anillo.on i+i{animation-delay:1s}
+@keyframes pulso{from{opacity:.95;transform:scale(1)}to{opacity:0;transform:scale(3.6)}}
+/* La ruta: un borde de nieve y la línea roja encima */
+.ruta-borde{stroke:var(--escarcha)}
+.ruta{stroke:var(--rojo)}
+
+/* =========================================================
+   FINAL: NOMBRE, PLAN DE FECHAS Y POLAROIDS
+   ========================================================= */
+#fin{position:absolute;z-index:4;left:0;right:0;bottom:calc(var(--inf) + 26px);padding:0 16px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;opacity:0;transition:opacity 1.6s;pointer-events:none}
+#fin.on{opacity:1}
+#fin b{font-weight:600;font-size:clamp(38px,11vw,48px);line-height:1.05;color:var(--granate);text-shadow:0 2px 18px var(--escarcha),0 0 4px var(--escarcha)}
+#fin .lugar{font-size:16px;color:var(--pino);margin:6px 0 14px;text-shadow:0 1px 10px var(--escarcha)}
+#plan .cab{font-size:14px;color:var(--suave);padding:4px 0 2px;text-align:center}
+#plan{width:min(420px,100%);padding:10px 20px;border-radius:24px;text-align:left;opacity:0;transform:translateY(12px);transition:opacity 1.2s,transform 1.2s}
+#plan.on{opacity:1;transform:none}
+.tramo{display:flex;gap:10px;align-items:baseline;padding:8px 0;font-size:15px;line-height:1.3;border-bottom:1px solid rgba(143,176,214,.35)}
+.tramo:last-child{border-bottom:0}
+.tramo time{color:var(--rojo);font-weight:600;flex:0 0 auto;min-width:7.4em;font-variant-numeric:tabular-nums}
+
+#galeria{position:absolute;z-index:4;left:0;right:0;top:calc(var(--sup) + 70px);height:calc(var(--pw) + 60px);pointer-events:none}
+.pol{
+  position:absolute;left:50%;top:0;margin:0;width:var(--pw);margin-left:calc(var(--pw) / -2);
+  padding:12px 12px 0;background:var(--papel);border-radius:3px;opacity:0;
+  box-shadow:0 16px 36px var(--sombra),0 2px 6px rgba(40,48,72,.18);
+  transition:transform .9s cubic-bezier(.34,1.45,.64,1),opacity .7s,filter .7s;will-change:transform;
+}
+.pol .foto{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#ccc}
+.pol figcaption{height:48px;display:flex;align-items:center;justify-content:center;padding:0 6px;
+  font-family:Caveat,cursive;font-size:24px;color:var(--tinta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pol.revela .foto{animation:revela 1.2s ease-out both}
+@keyframes revela{from{filter:grayscale(1) brightness(.5) blur(3px)}to{filter:none}}
+#pista{position:absolute;z-index:4;left:0;right:0;top:calc(var(--sup) + 70px + var(--pw) + 72px);text-align:center;
+  color:var(--suave);font-size:14px;opacity:0;transition:opacity 1s;pointer-events:none}
+#pista.on{opacity:.9}
+
+/* =========================================================
+   MOVIMIENTO REDUCIDO (ajuste de accesibilidad del móvil)
+   ========================================================= */
+.rm #frase{transition:opacity .5s;transform:none}
+.rm .pol{transition:opacity .8s}
+.rm .pol.revela .foto{animation:none}
+.rm .anillo.on i{animation-duration:3s}
+.rm .humo{animation:none}
+</style>
+</head>
+<body>
+
+<div id="mapa" aria-hidden="true"></div>
+<svg id="paisaje" viewBox="0 0 1200 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+<canvas id="copos" aria-hidden="true"></canvas>
+<div id="rotulo" aria-hidden="true">Un viaje para ti</div>
+<div id="chip" class="cristal"></div>
+
+<!-- Pantalla de inicio -->
+<div class="capa" id="inicio">
+  <div class="tarjeta cristal">
+    <!-- copo de nieve decorativo -->
+    <svg class="adorno" viewBox="-12 -12 24 24" aria-hidden="true"><g style="stroke:var(--rojo)" stroke-width="1.6" stroke-linecap="round" fill="none">
+      <path d="M0-10V10M-8.7-5 8.7 5M-8.7 5 8.7-5"/><path d="M-3-8 0-5 3-8M-3 8 0 5 3 8M-8.4-1 -5.5-2.6M8.4 1 5.5 2.6M-8.4 1-5.5 2.6M8.4-1 5.5-2.6"/></g></svg>
+    <h1>Un viaje para ti</h1>
+    <p class="sub">Tengo algo que enseñarte.</p>
+    <button class="btn" id="empezar">Empezar</button>
+  </div>
+</div>
+
+<!-- Frases -->
+<div class="capa off" id="textos">
+  <div class="tarjeta cristal">
+    <div id="frase" aria-live="polite"></div>
+    <button class="btn" id="siguiente">Siguiente</button>
+    <div id="contador"></div>
+  </div>
+</div>
+
+<!-- Final -->
+<div id="galeria" aria-hidden="true"></div>
+<div id="pista" aria-hidden="true">Toca para ver la siguiente</div>
+<div id="fin" aria-hidden="true">
+  <b>Canfranc</b>
+  <div class="lugar">Estación Internacional</div>
+  <div id="plan" class="cristal"></div>
+</div>
+
+<button id="reiniciar" class="cristal off">Reiniciar</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+/* =========================================================
+   1. LO QUE PUEDES CAMBIAR SIN MIEDO
+   ========================================================= */
+
+// Frases (de 4 a 6). El contador y el botón se adaptan solos.
+// La última frase lleva al mapa (su botón dice «Ver el mapa»).
+var FRASES = [
+  'Tres años juntos. Tres años siendo mi mejor plan.',
+  'Madrid, Oporto, Lisboa…',
+  'Y El Gastor y los pueblos de la Sierra de Cádiz siguen en el top.',
+  'Así que, para celebrarlo este año… toca otro.',
+  '¿Adivinas adónde?'
+];
+
+// Mes y año del viaje (el mes en minúsculas)
+var MES = 'febrero';
+var ANO = '2027';
+
+// Plan de fechas. El tramo 3 solo sale en la tarjeta final.
+var TRAMOS = [
+  { dias: '3–4', texto: 'Viaje de Jerez a Zaragoza' },
+  { dias: '4–6', texto: 'Pirineo y Canfranc' },
+  { dias: '6–7', texto: 'Vuelta a Jerez' }
+];
+
+// Fotos: ruta relativa dentro de fotos/ y pie de foto.
+// Si src está vacío se muestra un degradado de color.
+var FOTOS = [
+  { src: 'fotos/canfranc.jpg',    t: 'Estación de Canfranc' },
+  { src: 'fotos/sallent.jpg',     t: 'Sallent de Gállego' },
+  { src: 'fotos/ciervos.jpg',     t: 'Ciervos en Jaca' },
+  { src: 'fotos/bedous.jpg',      t: 'Bedous' },
+  { src: 'fotos/eaux-bonnes.jpg', t: 'Eaux-Bonnes' }
+];
+
+// Puntos de la ruta [latitud, longitud]
+var JEREZ    = [36.69, -6.14];
+var ZARAGOZA = [41.65, -0.88];
+var CANFRANC = [42.69, -0.52];
+
+// Giro de cada polaroid en grados (se repite si hay más fotos)
+var GIROS = [-4, 3, -2, 5, -5];
+
+/* =========================================================
+   2. PREPARACIÓN
+   ========================================================= */
+var $ = function (id) { return document.getElementById(id); };
+var MOV_REDUCIDO = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (MOV_REDUCIDO) document.body.classList.add('rm');
+
+/* ---------- Paisaje nevado (dibujado con SVG) ---------- */
+(function paisaje() {
+  var svg = $('paisaje'), defs = '', h = '';
+  // Pino: un tronco y tres pisos de ramas con nieve en la punta
+  defs += '<defs><symbol id="pino" viewBox="-20 -62 40 66" overflow="visible">' +
+       '<rect x="-2.2" y="-4" width="4.4" height="8" fill="#5a3b2a"/>' +
+       '<path d="M0-62 13-38H6L17-20H8L20 0H-20L-8-20H-17L-6-38H-13Z" style="fill:var(--pino)"/>' +
+       '<path d="M0-62 5.5-52 1.5-53.5-2-50.5-5.5-52Z M-6-38 0-35.5 6-38 3.5-34-3.5-34Z" style="fill:var(--escarcha)"/>' +
+       '</symbol></defs>';
+  // Cordillera con nieve en las cumbres
+  function cordillera(pts, color) {
+    // Empieza y acaba 3 unidades fuera para que las copias en espejo se solapen sin costuras
+    var d = 'M-3 ' + pts[0][1] + 'L' + pts.map(function (p) { return p.join(' '); }).join('L') + 'L403 ' + pts[pts.length - 1][1] + 'V240H-3Z';
+    var s = '<path d="' + d + '" style="fill:' + color + '"/>';
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i], a = pts[i - 1], b = pts[i + 1];
+      if (p[1] < a[1] && p[1] < b[1]) {
+        var L = function (q, t) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+        var l = L(a, .32), r = L(b, .32), l2 = L(a, .18), r2 = L(b, .18);
+        s += '<path d="M' + l + 'L' + p + 'L' + r + 'L' + [r2[0], r2[1] + 5] + 'L' + [p[0] + 2, p[1] + 9] +
+             'L' + [p[0] - 3, p[1] + 6] + 'L' + [l2[0], l2[1] + 6] + 'Z" style="fill:var(--escarcha)"/>';
+      }
+    }
+    return s;
+  }
+  h += cordillera([[0, 150], [45, 98], [85, 128], [138, 66], [188, 126], [232, 88], [282, 134], [334, 78], [400, 132]], 'var(--montana2)');
+  h += cordillera([[0, 178], [62, 122], [112, 166], [168, 118], [226, 176], [296, 112], [356, 160], [400, 136]], 'var(--montana)');
+  // Colinas de nieve
+  h += '<path d="M-3 196L0 196Q100 168 200 192T400 182L403 182V240H-3Z" fill="#e6edf6"/>';
+  // Pinos al fondo
+  [[18, 200, .55], [40, 196, .7], [150, 197, .6], [168, 200, .5], [330, 190, .65], [352, 194, .5], [384, 188, .6]]
+    .forEach(function (t) { h += '<use href="#pino" x="' + (t[0] - 20 * t[2]) + '" y="' + (t[1] - 62 * t[2]) + '" width="' + 40 * t[2] + '" height="' + 66 * t[2] + '"/>'; });
+  // Casita de madera con la luz encendida y humo en la chimenea (solo en el centro)
+  var casita = '<g transform="translate(236 176)">' +
+       '<circle class="humo" cx="35" cy="-12" r="4"/><circle class="humo" cx="35" cy="-12" r="4"/><circle class="humo" cx="35" cy="-12" r="4"/>' +
+       '<rect x="31" y="-10" width="8" height="16" fill="#8a3a22"/><rect x="30" y="-12" width="10" height="4" rx="1.5" style="fill:var(--escarcha)"/>' +
+       '<rect x="2" y="10" width="46" height="30" style="fill:var(--madera)"/>' +
+       '<path d="M2 18H48M2 26H48M2 34H48" stroke="#9a4428" stroke-width="1"/>' +
+       '<rect class="ventana" x="8" y="16" width="9" height="9" rx="1"/><rect class="ventana" x="33" y="16" width="9" height="9" rx="1"/>' +
+       '<rect x="21" y="24" width="9" height="16" fill="#6e2b19"/>' +
+       '<path d="M-5 13 25-9 55 13 51 16 25-3 -1 16Z" style="fill:var(--escarcha)"/><path d="M-1 16 25-3 51 16" fill="none" stroke="#c9d7ea" stroke-width="2"/>' +
+       '</g>';
+  h += '<!--casita-->';
+  // Nieve delante y pinos grandes
+  h += '<path d="M-3 214L0 214Q120 192 240 212T400 204L403 204V240H-3Z" style="fill:var(--escarcha)"/>';
+  [[14, 234, 1.15], [56, 238, .9], [116, 230, .8], [196, 236, 1], [318, 236, 1.1], [362, 232, .85], [394, 238, 1]]
+    .forEach(function (t) { h += '<use href="#pino" x="' + (t[0] - 20 * t[2]) + '" y="' + (t[1] - 62 * t[2]) + '" width="' + 40 * t[2] + '" height="' + 66 * t[2] + '"/>'; });
+  // La escena ocupa 400 de ancho; se repite en espejo a izquierda y derecha
+  // para que en pantallas anchas el paisaje siga sin cortes y sin agrandarse.
+  var conCasita = h.replace('<!--casita-->', casita), sinCasita = h.replace('<!--casita-->', '');
+  svg.innerHTML = defs +
+    '<g transform="translate(400 0)">' + conCasita + '</g>' +
+    '<g transform="translate(400 0) scale(-1 1)">' + sinCasita + '</g>' +
+    '<g transform="translate(1200 0) scale(-1 1)">' + sinCasita + '</g>';
+})();
+
+/* ---------- Copos de nieve cayendo ---------- */
+(function nieve() {
+  var cv = $('copos'), cx = cv.getContext('2d'), W, H, copos = [];
+  function medir() {
+    var r = Math.min(2, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * r; cv.height = H * r; cx.setTransform(r, 0, 0, r, 0, 0);
+  }
+  medir(); addEventListener('resize', medir);
+  for (var i = 0; i < (MOV_REDUCIDO ? 0 : 70); i++)
+    copos.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, v: .25 + Math.random() * .6, o: Math.random() * 6.3 });
+  var antes = 0;
+  (function caer(t) {
+    var k = antes ? Math.min(3, (t - antes) / 16.7) : 1;  // corrige según los fotogramas por segundo
+    antes = t;
+    cx.clearRect(0, 0, W, H);
+    copos.forEach(function (c) {
+      c.y += c.v * k; c.x += Math.sin(t / 1800 + c.o) * .3 * k;
+      if (c.y > H + 4) { c.y = -4; c.x = Math.random() * W; }
+      cx.beginPath(); cx.arc(c.x, c.y, c.r, 0, 6.283);
+      cx.fillStyle = 'rgba(255,255,255,.95)'; cx.fill();
+      cx.lineWidth = .6; cx.strokeStyle = 'rgba(120,145,190,.35)'; cx.stroke();
+    });
+    if (copos.length) requestAnimationFrame(caer);
+  })(0);
+})();
+
+/* ---------- Mapa ---------- */
+var HAY_MAPA = !!window.L;  // si Leaflet no carga, la página sigue funcionando sin mapa
+var mapa, lineas = [], punto, anillo, pins = {};
+var lienzo = HAY_MAPA ? L.svg({ padding: .5 }) : null;  // capa donde se dibuja la ruta
+var ESPANA = [[35.9, -9.4], [43.8, 3.3]];
+
+// Curva suave entre dos puntos, con puntos repartidos por distancia
+function curva(a, b, doblez) {
+  var c = [(a[0] + b[0]) / 2 - (b[1] - a[1]) * doblez, (a[1] + b[1]) / 2 + (b[0] - a[0]) * doblez];
+  var pts = [], acum = [0], N = 240;
+  for (var i = 0; i <= N; i++) {
+    var t = i / N, u = 1 - t;
+    pts.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+    if (i) {
+      var dy = pts[i][0] - pts[i - 1][0];
+      var dx = (pts[i][1] - pts[i - 1][1]) * Math.cos(pts[i][0] * Math.PI / 180);
+      acum.push(acum[i - 1] + Math.sqrt(dx * dx + dy * dy));
+    }
+  }
+  return { pts: pts, acum: acum, total: acum[N] };
+}
+// Posición en la ruta para un progreso p (0 a 1) y el trozo ya recorrido
+function enRuta(R, p) {
+  var d = p * R.total, i = 1;
+  while (i < R.acum.length - 1 && R.acum[i] < d) i++;
+  var t = (d - R.acum[i - 1]) / ((R.acum[i] - R.acum[i - 1]) || 1);
+  var a = R.pts[i - 1], b = R.pts[i];
+  var ll = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  return { ll: ll, recorrido: R.pts.slice(0, i).concat([ll]) };
+}
+var RUTA1 = curva(JEREZ, ZARAGOZA, -0.12);
+var RUTA2 = curva(ZARAGOZA, CANFRANC, 0.15);
+
+if (HAY_MAPA) {
+  // Mapa sin interacción del usuario: la cámara la mueve la animación
+  mapa = L.map('mapa', {
+    zoomSnap: 0, zoomControl: false, attributionControl: false,
+    dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false,
+    boxZoom: false, keyboard: false, tap: false, inertia: false, fadeAnimation: true,
+    renderer: lienzo
+  });
+  L.control.attribution({ prefix: false, position: 'bottomright' }).addTo(mapa);
+  // Tiles estándar de OpenStreetMap; el CSS (#mapa .leaflet-tile-pane) les da el tono invernal
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, updateWhenIdle: false, updateWhenZooming: true, updateInterval: 120, keepBuffer: 4,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(mapa);
+
+  // Cada tramo: un borde blanco de nieve y la línea roja encima.
+  // smoothFactor 0 y noClip evitan que la línea «tiemble» mientras se dibuja.
+  var estilo = { lineCap: 'round', lineJoin: 'round', smoothFactor: 0, noClip: true, interactive: false };
+  [1, 2].forEach(function () {
+    var borde = L.polyline([], L.extend({ className: 'ruta-borde', weight: 10, opacity: .95 }, estilo)).addTo(mapa);
+    var linea = L.polyline([], L.extend({ className: 'ruta', weight: 4.5, opacity: 1 }, estilo)).addTo(mapa);
+    lineas.push({ set: function (pts) { borde.setLatLngs(pts); linea.setLatLngs(pts); } });
+  });
+
+  function marcador(ll, clase, html) {
+    return L.marker(ll, { interactive: false, keyboard: false,
+      icon: L.divIcon({ className: clase, html: html, iconSize: [0, 0] }) }).addTo(mapa);
+  }
+  pins.jerez    = marcador(JEREZ,    'pin der', '<i></i><span class="cristal">Jerez de la Frontera</span>');
+  pins.zaragoza = marcador(ZARAGOZA, 'pin izq', '<i></i><span class="cristal">Zaragoza</span>');
+  pins.canfranc = marcador(CANFRANC, 'pin der', '<i></i><span class="cristal">Canfranc</span>');
+  anillo = marcador(CANFRANC, 'anillo', '<i></i><i></i>');
+  punto  = marcador(JEREZ, 'punto', '<i></i>');
+}
+
+// Mostrar u ocultar un marcador
+function ver(m, si) { if (m && m.getElement()) m.getElement().classList.toggle('on', si !== false); }
+// Mover la cámara al instante (se llama en cada fotograma).
+// Usa el mismo movimiento interno que flyTo de Leaflet: setView borraría
+// todos los tiles en cada fotograma y el mapa se quedaría en blanco.
+function camara(centro, zoom) {
+  if (mapa._move) {
+    mapa._move(L.latLng(centro), zoom);
+    // Recalcula la posición de TODAS las líneas (también la del tramo ya dibujado),
+    // para que no se desplacen ni se recorten al mover la cámara.
+    if (lienzo._map) lienzo._reset();
+  } else mapa.setView(centro, zoom, { animate: false });
+}
+// Al terminar un movimiento, Leaflet coloca los tiles definitivos
+function fijar() { if (HAY_MAPA && mapa._moveEnd) mapa._moveEnd(true); }
+function planoGeneral() { if (HAY_MAPA) mapa.fitBounds(ESPANA, { padding: [16, 16], animate: false }); }
+
+// Plan de fechas de la tarjeta final
+// Cada fila: «3–4 de febrero» + texto; el año va una sola vez, en la cabecera
+function fecha(d) { return d + ' de ' + MES; }
+// Pastilla del viaje: «3–4 febrero 2027»
+function fechaCorta(d) { return d + ' ' + MES + ' ' + ANO; }
+$('plan').innerHTML = '<div class="cab">' + MES.charAt(0).toUpperCase() + MES.slice(1) + ' de ' + ANO + '</div>' +
+  TRAMOS.map(function (t) {
+    return '<div class="tramo"><time>' + fecha(t.dias) + '</time><span>' + t.texto + '</span></div>';
+  }).join('');
+
+// Polaroids (con degradado invernal si aún no hay foto o no carga)
+function degradado(i) {
+  return 'linear-gradient(160deg,hsl(' + (205 + i * 8) + ',45%,' + (82 - i * 4) + '%),hsl(' + (150 + i * 12) + ',30%,' + (38 - i * 2) + '%))';
+}
+var POL = FOTOS.map(function (f, i) {
+  var el = document.createElement('figure');
+  el.className = 'pol';
+  var foto;
+  if (f.src) {
+    foto = document.createElement('img');
+    foto.src = f.src; foto.alt = f.t; foto.decoding = 'async'; foto.draggable = false;
+    foto.onerror = function () { this.removeAttribute('src'); this.alt = ''; this.style.background = degradado(i); };
+  } else {
+    foto = document.createElement('div');
+    foto.style.background = degradado(i);
+  }
+  foto.className = 'foto';
+  var pie = document.createElement('figcaption');
+  pie.textContent = f.t;
+  el.appendChild(foto); el.appendChild(pie);
+  $('galeria').appendChild(el);
+  return el;
+});
+
+/* =========================================================
+   3. HERRAMIENTAS DE TIEMPO
+   T cambia al reiniciar: todo lo que estaba en marcha se detiene.
+   ========================================================= */
+var T = 0, PARADO = 'parado';
+function suave(p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+function suaveIn(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+function espera(ms) {
+  var k = T;
+  return new Promise(function (ok, ko) { setTimeout(function () { k === T ? ok() : ko(PARADO); }, ms); });
+}
+// Bucle con requestAnimationFrame: llama a f(e) con e suavizado de 0 a 1
+function anima(ms, f) {
+  var k = T, t0 = performance.now();
+  return new Promise(function (ok, ko) {
+    (function paso(ahora) {
+      if (k !== T) return ko(PARADO);
+      var p = Math.min(1, Math.max(0, (ahora - t0) / ms));
+      f(suave(p), p);
+      p < 1 ? requestAnimationFrame(paso) : ok();
+    })(t0);
+  });
+}
+// Espera a que se pulse «Siguiente»
+function toque() {
+  var k = T, b = $('siguiente');
+  return new Promise(function (ok, ko) {
+    b.onclick = function () { b.onclick = null; k === T ? ok() : ko(PARADO); };
+  });
+}
+function chip(texto) {
+  if (texto) { $('chip').textContent = texto; $('chip').classList.add('on'); }
+  else $('chip').classList.remove('on');
+}
+function precargar() {
+  return Promise.all(FOTOS.filter(function (f) { return f.src; }).map(function (f) {
+    return new Promise(function (ok) { var im = new Image(); im.onload = im.onerror = ok; im.src = f.src; });
+  }));
+}
+
+/* =========================================================
+   4. CÁMARA DE CINE
+   ========================================================= */
+// Acercamiento a un punto: el destino avanza hacia el centro sin derrapar
+function vuelo(destino, z1, ms) {
+  var z0 = mapa.getZoom();
+  var c0 = mapa.project(mapa.getCenter(), 0), c1 = mapa.project(L.latLng(destino), 0);
+  return anima(ms, function (e) {
+    var z = z0 + (z1 - z0) * e;
+    var queda = (1 - e) * Math.pow(2, z0 - z);
+    camara(mapa.unproject(c1.add(c0.subtract(c1).multiplyBy(queda)), 0), z);
+  });
+}
+// Un tramo: el punto avanza, la línea se dibuja y la cámara lo sigue mirando un poco hacia delante
+function tramo(R, linea, ms, zoomSegun) {
+  ver(punto);
+  return anima(ms, function (e) {
+    var aqui = enRuta(R, e), delante = enRuta(R, Math.min(1, e + .05));
+    linea.set(aqui.recorrido);
+    punto.setLatLng(aqui.ll);
+    var w = .5 * suaveIn(e / .12);  // la mirada adelantada entra poco a poco
+    camara([aqui.ll[0] + (delante.ll[0] - aqui.ll[0]) * w, aqui.ll[1] + (delante.ll[1] - aqui.ll[1]) * w], zoomSegun(e));
+  });
+}
+
+async function viajeCine() {
+  ver(pins.jerez);
+  await vuelo(JEREZ, 8, 2600);                      // 2. baja a Jerez
+  fijar();
+  await espera(1000);
+  chip(fechaCorta(TRAMOS[0].dias));                              // 3. Jerez → Zaragoza
+  await tramo(RUTA1, lineas[0], 5000, function (p) { return 8 - 1.5 * Math.sin(Math.PI * p); });
+  lineas[0].set(RUTA1.pts);                          // el tramo 1 queda completo y fijo
+  fijar();
+  ver(pins.zaragoza);                                // 4. pausa en Zaragoza
+  await espera(1000);
+  chip(fechaCorta(TRAMOS[1].dias));                              // 5. Zaragoza → Canfranc
+  await tramo(RUTA2, lineas[1], 4500, function (p) { return 8 + 3 * p; });
+  lineas[1].set(RUTA2.pts);
+  fijar();
+}
+
+// Versión sin movimiento continuo: fundidos entre planos fijos
+async function corte(fn) { $('mapa').classList.add('fundido'); await espera(650); fn(); fijar(); $('mapa').classList.remove('fundido'); await espera(650); }
+// Márgenes del encuadre: arriba el botón Reiniciar, abajo la pastilla de fechas
+var MARGEN = { paddingTopLeft: [60, 90], paddingBottomRight: [60, 160], animate: false };
+async function viajeReducido() {
+  await corte(function () { camara(JEREZ, 8); ver(pins.jerez); });
+  await espera(1400);
+  chip(fechaCorta(TRAMOS[0].dias));
+  await corte(function () { lineas[0].set(RUTA1.pts); mapa.fitBounds([JEREZ, ZARAGOZA], MARGEN); });
+  await espera(2200);
+  await corte(function () { camara(ZARAGOZA, 8); ver(pins.zaragoza); });
+  await espera(1400);
+  chip(fechaCorta(TRAMOS[1].dias));
+  await corte(function () { lineas[1].set(RUTA2.pts); mapa.fitBounds([ZARAGOZA, CANFRANC], MARGEN); });
+  await espera(2200);
+  await corte(function () { camara(CANFRANC, 11); punto.setLatLng(CANFRANC); ver(punto); });
+}
+
+/* =========================================================
+   5. POLAROIDS APILADAS
+   ========================================================= */
+var pila = [], ultima = -1, relojGaleria = null, galeriaActiva = false;
+var DESPLAZA = [[0, 0], [-16, 12], [18, 22]];  // posición de las fotos de debajo
+
+function colocar() {
+  pila.forEach(function (i, s) {
+    var el = POL[i], giro = GIROS[i % GIROS.length];
+    el.style.zIndex = 10 - s;
+    if (s < 3 && !(MOV_REDUCIDO && s > 0)) {
+      el.style.opacity = 1;
+      el.style.transform = 'translate(' + DESPLAZA[s][0] + 'px,' + DESPLAZA[s][1] + 'px) rotate(' + giro + 'deg) scale(' + (1 - s * .05) + ')';
+      el.style.filter = s ? 'brightness(' + (1 - s * .12) + ')' : 'none';
+    } else {
+      el.style.opacity = 0;  // la más antigua se va
+      if (!MOV_REDUCIDO) el.style.transform = 'translate(0,46px) rotate(' + giro + 'deg) scale(.86)';
+    }
+  });
+  pila = pila.slice(0, 3);
+}
+function siguienteFoto() {
+  var i = (ultima + 1) % POL.length, el = POL[i];
+  ultima = i;
+  var ya = pila.indexOf(i);
+  if (ya >= 0) pila.splice(ya, 1);
+  var giro = GIROS[i % GIROS.length];
+  el.style.transition = 'none';
+  el.style.zIndex = 20;
+  el.style.filter = 'none';
+  if (MOV_REDUCIDO) { el.style.opacity = 0; el.style.transform = 'rotate(' + giro + 'deg)'; }
+  else { el.style.opacity = 1; el.style.transform = 'translate(0,115vh) rotate(' + (giro + 14) + 'deg)'; }
+  el.classList.remove('revela');
+  void el.offsetWidth;            // fuerza a aplicar la posición de salida
+  el.style.transition = '';
+  el.classList.add('revela');
+  pila.unshift(i);
+  colocar();
+}
+function bucleGaleria() {
+  clearTimeout(relojGaleria);
+  siguienteFoto();
+  relojGaleria = setTimeout(bucleGaleria, 3600);
+}
+function pararGaleria() {
+  galeriaActiva = false;
+  clearTimeout(relojGaleria);
+  pila = []; ultima = -1;
+  POL.forEach(function (el) { el.style.transition = 'none'; el.style.opacity = 0; el.classList.remove('revela'); });
+}
+// Un toque en cualquier parte pasa a la siguiente foto
+document.addEventListener('click', function (ev) {
+  if (galeriaActiva && !ev.target.closest('button,a')) bucleGaleria();
+});
+
+/* =========================================================
+   6. SECUENCIA COMPLETA
+   ========================================================= */
+async function empezar() {
+  var b = document.body;
+  $('inicio').classList.add('off');
+  $('reiniciar').classList.remove('off');
+  $('textos').classList.remove('off');
+  await espera(800);
+
+  // Frases: solo avanzan al pulsar el botón
+  for (var i = 0; i < FRASES.length; i++) {
+    $('frase').textContent = FRASES[i];
+    $('contador').textContent = (i + 1) + ' / ' + FRASES.length;
+    $('siguiente').textContent = i < FRASES.length - 1 ? 'Siguiente' : 'Ver el mapa';
+    $('frase').classList.add('on');
+    await espera(MOV_REDUCIDO ? 400 : 900);
+    $('siguiente').classList.add('on');
+    $('contador').classList.add('on');
+    await toque();
+    $('siguiente').classList.remove('on');
+    $('contador').classList.remove('on');
+    $('frase').classList.remove('on');
+    await espera(MOV_REDUCIDO ? 500 : 1000);
+  }
+
+  // 1. Plano general
+  $('textos').classList.add('off');
+  b.classList.add('viaje');
+  $('mapa').classList.add('on');
+  $('rotulo').classList.add('on');
+  var fotosListas = precargar();
+  await espera(1500);
+  $('rotulo').classList.remove('on');
+
+  // 2 a 5. El viaje
+  if (HAY_MAPA) await (MOV_REDUCIDO ? viajeReducido() : viajeCine());
+  chip('');
+
+  // Precarga de fotos antes del final (máximo 5 s de espera)
+  await Promise.race([fotosListas, espera(5000)]);
+
+  // 6. Llegada a Canfranc
+  if (HAY_MAPA) {
+    ver(pins.canfranc);
+    ver(anillo);
+    if (!MOV_REDUCIDO) {
+      var z0 = mapa.getZoom();
+      var acercamiento = anima(3800, function (e) { camara(CANFRANC, z0 + (13 - z0) * e); });
+      await espera(1600);
+      $('fin').classList.add('on');
+      await acercamiento;
+      fijar();
+    } else {
+      $('fin').classList.add('on');
+      await espera(1500);
+    }
+  } else {
+    $('fin').classList.add('on');
+  }
+  await espera(1200);
+
+  // 7. Polaroids, plan de fechas y vuelve el paisaje nevado
+  $('mapa').classList.add('tenue');
+  b.classList.add('final');
+  $('plan').classList.add('on');
+  ['fin', 'galeria'].forEach(function (id) { $(id).removeAttribute('aria-hidden'); });
+  await espera(600);
+  galeriaActiva = true;
+  $('pista').classList.add('on');
+  bucleGaleria();
+}
+
+// Deja todo como al principio, sin recargar
+function reiniciar() {
+  T++;
+  pararGaleria();
+  document.body.classList.remove('viaje', 'final');
+  ['textos', 'reiniciar'].forEach(function (id) { $(id).classList.add('off'); });
+  $('inicio').classList.remove('off');
+  ['frase', 'siguiente', 'contador', 'rotulo', 'fin', 'plan', 'pista'].forEach(function (id) { $(id).classList.remove('on'); });
+  $('mapa').classList.remove('on', 'tenue', 'fundido');
+  $('siguiente').onclick = null;
+  ['fin', 'galeria'].forEach(function (id) { $(id).setAttribute('aria-hidden', 'true'); });
+  chip('');
+  if (HAY_MAPA) {
+    lineas.forEach(function (l) { l.set([]); });
+    [pins.jerez, pins.zaragoza, pins.canfranc, anillo, punto].forEach(function (m) { ver(m, false); });
+    punto.setLatLng(JEREZ);
+    planoGeneral();
+  }
+}
+
+$('empezar').onclick = function () { empezar().catch(function () {}); };
+$('reiniciar').onclick = reiniciar;
+window.addEventListener('resize', function () {
+  if (!HAY_MAPA) return;
+  mapa.invalidateSize({ animate: false });
+  if (!$('inicio').classList.contains('off')) planoGeneral();
+});
+reiniciar();
+</script>
+</body>
+</html>
